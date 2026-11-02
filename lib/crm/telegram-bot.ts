@@ -28,7 +28,29 @@ export async function sendTelegramMessage(
 
     const data = await res.json()
     if (!data.ok) {
-      console.error('[TelegramBot] Send message error:', data.description)
+      console.warn('[TelegramBot] Send message warning:', data.description)
+      // If failed due to Markdown parse / entity error, retry immediately as plain text!
+      if (
+        options.parse_mode &&
+        (data.description?.toLowerCase().includes('parse') ||
+          data.description?.toLowerCase().includes('entity') ||
+          data.description?.toLowerCase().includes('bad request'))
+      ) {
+        console.info('[TelegramBot] Retrying message as plain text without Markdown parse_mode...')
+        const retryRes = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...options,
+            parse_mode: undefined
+          })
+        })
+        const retryData = await retryRes.json()
+        if (retryData.ok) {
+          return true
+        }
+        console.error('[TelegramBot] Plain text retry also failed:', retryData.description)
+      }
       return false
     }
     return true

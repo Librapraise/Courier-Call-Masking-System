@@ -289,6 +289,7 @@ export default function GhostCrmDashboard() {
   const [selectedCloseoutDetail, setSelectedCloseoutDetail] = useState<DayCloseoutRecord | null>(null)
   const [isSubmittingDayCloseout, setIsSubmittingDayCloseout] = useState<boolean>(false)
   const [dayCloseoutNotes, setDayCloseoutNotes] = useState<string>('')
+  const [dayCloseoutDepletionText, setDayCloseoutDepletionText] = useState<string>('')
 
   // Translations
   const t = useMemo(() => TRANSLATIONS[lang], [lang])
@@ -1198,7 +1199,8 @@ export default function GhostCrmDashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'CLOSE_DAY',
-          notes: dayCloseoutNotes
+          notes: dayCloseoutNotes,
+          inventoryDepletionText: dayCloseoutDepletionText
         })
       })
       const data = await res.json()
@@ -1206,10 +1208,16 @@ export default function GhostCrmDashboard() {
 
       setShowDayCloseoutModal(false)
       setDayCloseoutNotes('')
+      setDayCloseoutDepletionText('')
+
+      const couriersCount = data.couriersNotified ?? 0
+      const reportsCount = (data.warehouseSent || 0) + (data.accountantSent || 0)
+      const profitStr = data.trueNetProfit !== undefined ? ` | רווח נקי אמיתי: ₪${data.trueNetProfit.toLocaleString()}` : ''
+
       setNotification(
         isRtl
-          ? `יום העבודה נסגר בהצלחה! הדוחות נשלחו בטלגרם למחסנאי (${data.warehouseSent || 0}) ולמנהל החשבונות (${data.accountantSent || 0}). הקופה אופסה לקראת מחר.`
-          : `Day shift closed! Reports sent to warehouseman (${data.warehouseSent || 0}) and accountant (${data.accountantSent || 0}). Register reset for tomorrow.`
+          ? `יום העבודה נסגר בהצלחה! נשלחו הודעות סגירה לשליחים (${couriersCount}) ודוחות Z למחסנאי והנהלה (${reportsCount})${profitStr}. הקופה אופסה לקראת מחר.`
+          : `Day shift closed! Shift receipts sent to couriers (${couriersCount}) and management reports (${reportsCount})${profitStr}. Register reset.`
       )
       fetchData()
     } catch (err: any) {
@@ -2068,13 +2076,40 @@ export default function GhostCrmDashboard() {
                   </span>
                 </div>
 
+                {/* Unified End-of-Day Inventory Depletion Section */}
+                <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base">🌿</span>
+                      <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        {isRtl ? 'פריקת מלאי סוף יום וחישוב רווח נקי (אופציונלי)' : 'End-of-Day Inventory Depletion & True Profit (Optional)'}
+                      </label>
+                    </div>
+                    <span className="text-[10px] text-slate-400 font-medium">
+                      {isRtl ? 'רשימת פריטים שירדו מהמלאי' : 'Paste depleted items'}
+                    </span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={dayCloseoutDepletionText}
+                    onChange={e => setDayCloseoutDepletionText(e.target.value)}
+                    placeholder={isRtl ? 'לדוגמה:\n100 גלאקסי\n50 פופקורן\n20 בלאק גק...' : 'e.g.:\n100 Galaxy\n50 Popcorn...'}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/40 resize-y leading-relaxed font-mono"
+                  />
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-normal">
+                    {isRtl
+                      ? '💡 הזנת פריקת מלאי כאן תוריד אוטומטית את המוצרים מהמחסן החי, תחשב את עלות הסחורה שנמכרה (COGS), ותשלח דוח Z מאוחד הכולל את הרווח הנקי האמיתי!'
+                      : '💡 Depleting inventory here updates live warehouse stock, calculates Cost of Goods Sold (COGS), and includes True Net Profit in the Z-Report!'}
+                  </p>
+                </div>
+
                 {/* Optional Notes */}
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                     {t.notes}
                   </label>
                   <textarea
-                    rows={4}
+                    rows={3}
                     value={dayCloseoutNotes}
                     onChange={e => setDayCloseoutNotes(e.target.value)}
                     placeholder={t.dayCloseoutNotesPlaceholder || 'הערות סיכום יום (אופציונלי)...'}
@@ -2089,9 +2124,15 @@ export default function GhostCrmDashboard() {
                   </span>
                   <div className="space-y-1.5 text-xs">
                     <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
+                      <span className="text-base leading-none">🛵</span>
+                      <span className="font-semibold text-amber-600 dark:text-amber-400">
+                        {isRtl ? 'שליחים: כל שליח שביצע משלוחים מקבל סגירת משמרת אישית ישירות לטלגרם' : 'Couriers: Each active courier receives personal shift settlement on Telegram'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">
                       <span className="text-base leading-none">📦</span>
                       <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                        {t.warehouseReportBadge || 'מחסנאי: דוח מעטפות מזומן והפקדה לכספת'}
+                        {t.warehouseReportBadge || 'מחסנאי והנהלה: דוח Z מלא, מעטפות מזומן והפקדה לכספת (כולל פריקת מלאי ורווח נקי)'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-slate-700 dark:text-slate-300">

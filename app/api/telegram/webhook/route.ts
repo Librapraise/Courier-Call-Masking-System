@@ -7,6 +7,28 @@ import { getIsraelMidnightIso } from '@/lib/crm/date-utils'
 import { getLocalProductCosts } from '@/lib/crm/product-costs'
 import { parseBatchDepletionMessage, formatDepletionTelegramReport } from '@/lib/crm/depletion-parser'
 import { invalidateDashboardCache } from '@/lib/crm/cache'
+import { executeDayCloseout } from '@/lib/crm/closeout-service'
+
+// In-memory cache for deduplicating Telegram webhook retries (Telegram retries if response takes >5s)
+const PROCESSED_UPDATES_MAX = 2000
+const processedUpdateIds = new Map<number | string, number>()
+
+function isDuplicateUpdate(updateId: number | string): boolean {
+  const now = Date.now()
+  if (processedUpdateIds.size > PROCESSED_UPDATES_MAX) {
+    for (const [id, time] of processedUpdateIds.entries()) {
+      if (now - time > 30 * 60 * 1000) {
+        processedUpdateIds.delete(id)
+      }
+    }
+  }
+
+  if (processedUpdateIds.has(updateId)) {
+    return true
+  }
+  processedUpdateIds.set(updateId, now)
+  return false
+}
 
 // In-memory cache for dynamic admin Telegram IDs to prevent slow listUsers calls on every webhook hit
 let cachedDynamicAdminIds: Set<string> = new Set()
@@ -62,6 +84,15 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
 
+    // Deduplication Guard: Ignore retried webhook updates from Telegram
+    const updateId = body.update_id
+    if (updateId !== undefined && updateId !== null) {
+      if (isDuplicateUpdate(updateId)) {
+        console.log(`[TelegramWebhook] Deduplicated repeat update_id: ${updateId}`)
+        return NextResponse.json({ ok: true, status: 'duplicate_skipped' })
+      }
+    }
+
     // 1. Verify update contains message
     const message = body.message || body.channel_post || body.edited_message
     if (!message) {
@@ -112,10 +143,82 @@ export async function POST(req: NextRequest) {
         await sendTelegramMessage(botToken, {
           chat_id: chatId,
           parse_mode: 'Markdown',
-          text: `👋 *שלום וברוכים הבאים ל-Persian Team Management Bot*\n\nכדי להזין משלוחים לסיארם:\n1. פשוט סמן את כל הודעות המשלוח והעבר (Forward) אותן לכאן.\n2. הבוט יעדכן אוטומטית את מאגר הלקוחות, יחשב את קופת השליחים, ויוריד את המלאי מהמחסן.\n\n🔗 [פתח את ה-CRM](${appUrl}/crm)`
+          text: `👋 *שלום וברוכים הבאים ל-Persian Team Management Bot*\n\nכדי להזין משלוחים לסיארם:\n1. פשוט סמן את כל הודעות המשלוח והעבר (Forward) אותן לכאן.\n2. הבוט יעדכן אוטומטית את מאגר הלקוחות, יחשב את קופת השליחים, ויוריד את המלאי מהמחסן.\n\nפקודות זמינות:\n▫️ *סגירת יום* או */close_day* — ביצוע סגירת קופה יומית (דוח Z), שליחת מעטפות לשליחים ודוחות להנהלה.\n▫️ *להוריד מהמלאי* — פריקת מלאי יומי וחישוב רווח נקי.\n\n🔗 [פתח את ה-CRM](${appUrl}/crm)`
         })
       }
       return NextResponse.json({ ok: true, status: 'command_handled' })
+    }
+
+    // Handle End-of-Day Shift Closeout & Z-Report command (e.g. "סגירת יום", "סגירת קופה", "דוח z", "/close_day")
+    const cleanCmd = messageText.trim()
+    const isCloseDayCmd =
+      cleanCmd.startsWith('סגירת יום') ||
+      cleanCmd.startsWith('סגירת קופה') ||
+      cleanCmd.toLowerCase().startsWith('דוח z') ||
+      cleanCmd.toLowerCase().startsWith('/close_day') ||
+      cleanCmd.toLowerCase().startsWith('/z_report')
+
+    if (isCloseDayCmd) {
+      const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+      const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.couriercall.site').replace(/\/+$/, '')
+
+      const lines = messageText.split('\n')
+      let depletionText: string | undefined = undefined
+      let notesText: string | undefined = undefined
+      if (lines.length > 1) {
+        const remaining = lines.slice(1).join('\n').trim()
+        if (
+          remaining.includes('להוריד מהמלאי') ||
+          remaining.includes('פריקת מלאי') ||
+          /\d+\s*[\u0590-\u05FF]/.test(remaining)
+        ) {
+          depletionText = remaining
+        } else {
+          notesText = remaining
+        }
+      }
+
+      const result = await executeDayCloseout({
+        notes: notesText || 'סגירת יום דרך בוט הטלגרם',
+        closedBy: senderId || 'telegram-admin',
+        closedByName: message.from?.first_name || 'מנהל בוט',
+        inventoryDepletionText: depletionText,
+        callerTelegramId: senderId || undefined
+      })
+
+      if (botToken && chatId) {
+        let replyMsg = `✅ *סגירת יום בוצעה בהצלחה!*\n` +
+          `━━━━━━━━━━━━━━━━━━━━━\n` +
+          `📦 משלוחים שנסגרו: *${result.closeout.total_orders}*\n` +
+          `💰 סך גבייה ברוטו: *₪${result.closeout.gross_collected.toLocaleString()}*\n` +
+          `🛵 סך עמלות שליחים: *₪${result.closeout.total_courier_pay.toLocaleString()}*\n` +
+          `🔒 נטו מזומן לכספת: *₪${result.closeout.net_to_safe.toLocaleString()}*\n` +
+          `🏦 סה״כ נטו קופה: *₪${(result.closeout.net_to_safe + (result.closeout.total_atm_code_cash || 0) + (result.closeout.total_bit_credit || 0)).toLocaleString()}*\n`
+
+        if (result.depletionReport) {
+          replyMsg += `🌿 פריטי מלאי שנפרקו: *${result.depletionReport.totalQuantityDepleted}*\n`
+          if (result.depletionReport.totalCostOfGoods > 0) {
+            replyMsg += `📉 עלות סחורה (COGS): *₪${result.depletionReport.totalCostOfGoods.toLocaleString()}*\n`
+          }
+          if (result.trueNetProfit !== undefined) {
+            replyMsg += `💎 *רווח נקי אמיתי: ₪${result.trueNetProfit.toLocaleString()}*\n`
+          }
+        }
+
+        replyMsg += `\n📨 דוחות נשלחו:\n` +
+          `  ▫️ לשליחים: ${result.couriersNotified}\n` +
+          `  ▫️ למחסנאי והנהלה: ${result.warehouseSent + result.accountantSent}\n` +
+          `━━━━━━━━━━━━━━━━━━━━━\n` +
+          `🔗 [פתח את ה-CRM](${appUrl}/crm)`
+
+        await sendTelegramMessage(botToken, {
+          chat_id: chatId,
+          text: replyMsg,
+          parse_mode: 'Markdown'
+        })
+      }
+
+      return NextResponse.json({ ok: true, status: 'day_closed', result })
     }
 
     // Handle End-of-Day Batch Inventory Depletion (e.g. "להוריד מהמלאי")
