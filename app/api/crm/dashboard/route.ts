@@ -134,7 +134,8 @@ export async function GET() {
       couriersRes,
       closeoutsRes,
       customersRes,
-      recentSettlementsRes
+      recentSettlementsRes,
+      inventoryTransactionsRes
     ] = await Promise.all([
       supabaseAdmin
         .from('crm_orders')
@@ -197,7 +198,26 @@ export async function GET() {
         .from('cash_settlements')
         .select('id, courier_id, settlement_date, gross_collected, courier_pay, bonus_amount, net_expected, amount_received, status, notes, created_at, crm_couriers(name, phone_number, telegram_id)')
         .order('created_at', { ascending: false })
-        .limit(15)
+        .limit(15),
+      supabaseAdmin
+        .from('inventory_transactions')
+        .select(`
+          id,
+          product_id,
+          order_id,
+          quantity,
+          reason,
+          notes,
+          created_at,
+          products (
+            id,
+            name,
+            unit,
+            category
+          )
+        `)
+        .order('created_at', { ascending: false })
+        .limit(50)
     ])
 
     const orders = ordersRes.data || []
@@ -446,6 +466,7 @@ export async function GET() {
       cityCounts,
       recentSettlements: recentSettlements || [],
       recentDayCloseouts: recentDayCloseouts || [],
+      recentInventoryTransactions: inventoryTransactionsRes?.data || [],
       latestDayCloseout: latestDayCloseout || null,
       shiftStartTime: shiftStartIso
     }

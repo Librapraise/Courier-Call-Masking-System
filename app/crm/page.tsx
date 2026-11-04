@@ -51,7 +51,8 @@ import {
   CustomersRouteView,
   TelegramRouteView,
   CashSettlementRecord,
-  DayCloseoutRecord
+  DayCloseoutRecord,
+  InventoryTransactionRecord
 } from '@/components/crm/CrmRouteViews'
 import { CrmSettingsView } from '@/components/crm/CrmSettingsView'
 import ThemeToggle from '@/components/ThemeToggle'
@@ -280,6 +281,7 @@ export default function GhostCrmDashboard() {
   )
   const [parsedTestResult, setParsedTestResult] = useState<ParsedDeliveryOrder | null>(null)
   const [recentSettlements, setRecentSettlements] = useState<CashSettlementRecord[]>([])
+  const [recentInventoryTransactions, setRecentInventoryTransactions] = useState<InventoryTransactionRecord[]>([])
 
   // Day Closeout (Z-Report) States
   const [recentDayCloseouts, setRecentDayCloseouts] = useState<DayCloseoutRecord[]>([])
@@ -582,6 +584,9 @@ export default function GhostCrmDashboard() {
       }
       if (data.recentSettlements) {
         setRecentSettlements(data.recentSettlements)
+      }
+      if (data.recentInventoryTransactions) {
+        setRecentInventoryTransactions(data.recentInventoryTransactions)
       }
       if (data.recentDayCloseouts) {
         setRecentDayCloseouts(data.recentDayCloseouts)
@@ -3242,6 +3247,7 @@ export default function GhostCrmDashboard() {
             }}
             onOpenDeleteProduct={(p) => setDeletingProduct(p)}
             onOpenBatchDepletion={() => setShowBatchDepletionModal(true)}
+            recentInventoryTransactions={recentInventoryTransactions}
           />
         )}
 

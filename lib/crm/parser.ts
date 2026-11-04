@@ -1,4 +1,4 @@
-import { extractCityFromAddress } from './israeli-cities'
+  import { extractCityFromAddress } from './israeli-cities'
 import { matchBrand, matchWarehouseProduct, MatchedWarehouseProduct, normalizeHebrewText } from './fuzzy-matcher'
 
 export interface ParsedItemDeduction {

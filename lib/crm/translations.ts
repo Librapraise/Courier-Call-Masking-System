@@ -108,6 +108,15 @@ export const TRANSLATIONS = {
     customOrderSaved: 'Custom product order saved',
     dragToReorderHint: 'Drag rows (⠿) or use arrows (↑ ↓) to arrange in any order',
     allCategories: 'All Categories',
+    inventoryLedgerTitle: 'Stock Movement & Depletion History',
+    inventoryLedgerSubtitle: 'Live audit log of all batch depletions, restocks & adjustments',
+    inventoryLedgerCount: 'movements logged',
+    inventoryTxTime: 'Date & Time',
+    inventoryTxProduct: 'Product / Strain',
+    inventoryTxQuantity: 'Change (Qty)',
+    inventoryTxReason: 'Movement Type',
+    inventoryTxNotes: 'Notes / Details',
+    noInventoryTransactions: 'No inventory movements recorded yet.',
 
     // Stock Adjust Modal
     adjustStockModalTitle: 'Adjust Stock Level',
@@ -296,6 +305,15 @@ export const TRANSLATIONS = {
     customOrderSaved: 'סדר המוצרים עודכן ונשמר בהצלחה',
     dragToReorderHint: 'גרור שורות (⠿) או השתמש בחצים (↑ ↓) כדי לסדר את המוצרים בכל סדר שתרצה',
     allCategories: 'כל הקטגוריות',
+    inventoryLedgerTitle: 'יומן תנועות והיסטוריית פריקות מלאי',
+    inventoryLedgerSubtitle: 'תיעוד Audit חי של כל פריקות סוף היום, חידושי מלאי ועדכונים ידניים',
+    inventoryLedgerCount: 'תנועות מלאי מתועדות',
+    inventoryTxTime: 'תאריך ושעה',
+    inventoryTxProduct: 'מוצר / זן',
+    inventoryTxQuantity: 'שינוי במלאי',
+    inventoryTxReason: 'סוג תנועה',
+    inventoryTxNotes: 'פירוט / הערות',
+    noInventoryTransactions: 'טרם נרשמו תנועות מלאי במערכת.',
 
     // Stock Adjust Modal
     adjustStockModalTitle: 'עדכון מלאי ידני',

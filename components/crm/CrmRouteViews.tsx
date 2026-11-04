@@ -102,6 +102,22 @@ export interface Product {
   aliases?: string[]
 }
 
+export interface InventoryTransactionRecord {
+  id: string
+  product_id: string
+  order_id?: string | null
+  quantity: number
+  reason: string
+  notes?: string | null
+  created_at: string
+  products?: {
+    id?: string
+    name?: string
+    unit?: string
+    category?: string
+  }
+}
+
 export interface DashboardMetrics {
   courierCashToday: number
   totalBitCreditToday?: number
@@ -1060,7 +1076,8 @@ export function InventoryRouteView({
   onOpenAddProduct,
   onOpenEditProduct,
   onOpenDeleteProduct,
-  onOpenBatchDepletion
+  onOpenBatchDepletion,
+  recentInventoryTransactions = []
 }: {
   products: Product[]
   setProducts?: React.Dispatch<React.SetStateAction<Product[]>>
@@ -1082,11 +1099,29 @@ export function InventoryRouteView({
   onOpenEditProduct?: (p: Product) => void
   onOpenDeleteProduct?: (p: Product) => void
   onOpenBatchDepletion?: () => void
+  recentInventoryTransactions?: InventoryTransactionRecord[]
 }) {
   // Sort state
   type SortField = 'custom' | 'name' | 'category' | 'stock' | 'unit' | 'cost' | 'totalValue' | 'threshold' | 'status'
   const [sortField, setSortField] = React.useState<SortField>('custom')
   const [sortDirection, setSortDirection] = React.useState<'asc' | 'desc'>('asc')
+
+  // Stock movement audit history filter
+  const [txReasonFilter, setTxReasonFilter] = React.useState<'ALL' | 'DEPLETION' | 'RESTOCK' | 'AUDIT'>('ALL')
+  const filteredTransactions = React.useMemo(() => {
+    if (!recentInventoryTransactions) return []
+    if (txReasonFilter === 'ALL') return recentInventoryTransactions
+    if (txReasonFilter === 'DEPLETION') {
+      return recentInventoryTransactions.filter(t => t.reason === 'END_OF_DAY_DEPLETION' || t.reason === 'DISPATCH_DEDUCTION' || t.reason === 'ORDER_DELIVERY')
+    }
+    if (txReasonFilter === 'RESTOCK') {
+      return recentInventoryTransactions.filter(t => t.reason === 'RESTOCK')
+    }
+    if (txReasonFilter === 'AUDIT') {
+      return recentInventoryTransactions.filter(t => t.reason === 'PHYSICAL_AUDIT' || t.reason === 'MANUAL_ADJUSTMENT')
+    }
+    return recentInventoryTransactions
+  }, [recentInventoryTransactions, txReasonFilter])
 
   // Drag and drop state
   const [draggedProductId, setDraggedProductId] = React.useState<string | null>(null)
@@ -1807,6 +1842,171 @@ export function InventoryRouteView({
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Stock Movement & Depletion Audit History Table */}
+      <div className="rounded-2xl bg-white dark:bg-[#0B0F17] border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden space-y-3 p-5">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500/20 via-rose-500/20 to-indigo-500/20 border border-amber-500/30 flex items-center justify-center text-amber-600 dark:text-amber-400 font-bold text-sm">
+              ⚡
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                {t.inventoryLedgerTitle || (isRtl ? 'יומן תנועות והיסטוריית פריקות מלאי' : 'Stock Movement & Depletion History')}
+              </h4>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {t.inventoryLedgerSubtitle || (isRtl ? 'תיעוד Audit חי של כל פריקות סוף היום, חידושי מלאי ועדכונים ידניים' : 'Live audit log of all batch depletions, restocks & adjustments')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Quick Reason Filter */}
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 border border-slate-200/50 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setTxReasonFilter('ALL')}
+                className={`px-2.5 py-0.5 rounded-lg text-[11px] transition cursor-pointer ${
+                  txReasonFilter === 'ALL'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-bold'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {isRtl ? 'הכל' : 'All'} ({recentInventoryTransactions.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setTxReasonFilter('DEPLETION')}
+                className={`px-2.5 py-0.5 rounded-lg text-[11px] transition cursor-pointer ${
+                  txReasonFilter === 'DEPLETION'
+                    ? 'bg-white dark:bg-slate-800 text-indigo-700 dark:text-indigo-400 shadow-xs font-bold'
+                    : 'text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400'
+                }`}
+              >
+                ⚡ {isRtl ? 'פריקות סוף יום' : 'Depletions'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTxReasonFilter('RESTOCK')}
+                className={`px-2.5 py-0.5 rounded-lg text-[11px] transition cursor-pointer ${
+                  txReasonFilter === 'RESTOCK'
+                    ? 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-xs font-bold'
+                    : 'text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400'
+                }`}
+              >
+                📦 {isRtl ? 'חידושי מלאי' : 'Restocks'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTxReasonFilter('AUDIT')}
+                className={`px-2.5 py-0.5 rounded-lg text-[11px] transition cursor-pointer ${
+                  txReasonFilter === 'AUDIT'
+                    ? 'bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-400 shadow-xs font-bold'
+                    : 'text-slate-500 hover:text-amber-600 dark:hover:text-amber-400'
+                }`}
+              >
+                🔍 {isRtl ? 'ספירות ותיקונים' : 'Audits'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {filteredTransactions.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse" dir={isRtl ? 'rtl' : 'ltr'}>
+              <thead>
+                <tr className="bg-slate-50 dark:bg-slate-900/60 border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                  <th className="py-3 px-3">{t.inventoryTxTime || 'Time'}</th>
+                  <th className="py-3 px-3">{t.inventoryTxProduct || 'Product'}</th>
+                  <th className="py-3 px-3">{t.inventoryTxQuantity || 'Change'}</th>
+                  <th className="py-3 px-3">{t.inventoryTxReason || 'Movement Type'}</th>
+                  <th className="py-3 px-4">{t.inventoryTxNotes || 'Notes / Details'}</th>
+                  <th className="py-3 px-3 text-center">Audit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+                {filteredTransactions.map(tx => {
+                  const qty = Number(tx.quantity) || 0;
+                  const isNegative = qty < 0;
+                  const unit = tx.products?.unit || '';
+                  const prodName = tx.products?.name || 'מוצר';
+                  const prodCategory = tx.products?.category || '';
+
+                  return (
+                    <tr key={tx.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
+                      <td className="py-3 px-3 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {new Date(tx.created_at).toLocaleString([], {
+                          month: '2-digit',
+                          day: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
+                      </td>
+                      <td className="py-3 px-3 font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span>{prodName}</span>
+                          {prodCategory && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                              {prodCategory}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1 font-mono font-black text-xs px-2.5 py-0.5 rounded-full border ${
+                            isNegative
+                              ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-900/40'
+                              : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/40'
+                          }`}
+                        >
+                          <span>{isNegative ? '↓' : '↑'}</span>
+                          <span>
+                            {isNegative ? '' : '+'}
+                            {qty}
+                            {unit ? ` ${unit}` : ''}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {tx.reason === 'END_OF_DAY_DEPLETION' ? (
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/50">
+                            ⚡ {isRtl ? 'פריקת סוף יום' : 'EOD Depletion'}
+                          </span>
+                        ) : tx.reason === 'RESTOCK' ? (
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50">
+                            📦 {isRtl ? 'חידוש מלאי' : 'Restock'}
+                          </span>
+                        ) : tx.reason === 'PHYSICAL_AUDIT' ? (
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50">
+                            🔍 {isRtl ? 'ספירת מלאי' : 'Physical Audit'}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                            ✏️ {isRtl ? 'עדכון ידני' : 'Adjustment'}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-[11px] text-slate-500 dark:text-slate-400 max-w-sm truncate" title={tx.notes || ''}>
+                        {tx.notes || '—'}
+                      </td>
+                      <td className="py-3 px-3 text-center whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700/80">
+                          {isRtl ? '✓ נרשם ב-DB' : '✓ Logged'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="py-8 text-center text-xs text-slate-400 dark:text-slate-500">
+            {t.noInventoryTransactions || (isRtl ? 'טרם נרשמו תנועות מלאי במערכת.' : 'No inventory movements recorded yet.')}
+          </div>
+        )}
       </div>
     </div>
   )
