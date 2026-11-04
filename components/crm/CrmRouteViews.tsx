@@ -26,7 +26,7 @@ import {
   ArrowUpIcon,
   ArrowDownIcon
 } from '@/components/crm/CrmIcons'
-import { ParsedDeliveryOrder, getOrderPaymentInfo } from '@/lib/crm/parser'
+import { ParsedDeliveryOrder, getOrderPaymentInfo, extractOrderNotes } from '@/lib/crm/parser'
 import { getIsraelDateString } from '@/lib/crm/date-utils'
 
 export interface Customer {
@@ -877,9 +877,21 @@ export function OrdersRouteView({
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition cursor-pointer group"
                     >
                       <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-white max-w-xs truncate">
+                        <div className="flex flex-col gap-0.5">
                         <div className="flex items-center gap-2">
                           <span className="w-2 h-2 rounded-full bg-[#4352E8] shrink-0" />
                           <span className="truncate">{order.address || cust?.address_name}</span>
+                        </div>
+                        {(() => {
+                          const n = extractOrderNotes(order.raw_message) || order.notes
+                          if (!n) return null
+                          return (
+                            <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-50/80 dark:bg-amber-950/40 px-2 py-0.5 rounded-md border border-amber-200/60 dark:border-amber-800/50 max-w-fit mt-1" title={n}>
+                              <span>⚠️</span>
+                              <span className="truncate max-w-[220px]">הערה: {n}</span>
+                            </div>
+                          )
+                        })()}
                         </div>
                       </td>
                       <td className="py-3.5 px-3" onClick={e => e.stopPropagation()}>

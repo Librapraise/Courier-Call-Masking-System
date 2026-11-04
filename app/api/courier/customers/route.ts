@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase/server'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { formatPhoneForStorage } from '@/lib/utils/phone'
+import { extractOrderNotes } from '@/lib/crm/parser'
 
 export async function GET(request: NextRequest) {
   try {
@@ -141,6 +142,7 @@ export async function GET(request: NextRequest) {
           .select(`
             id,
             address,
+            raw_message,
             city,
             payment_method,
             is_prepaid,
@@ -184,6 +186,8 @@ export async function GET(request: NextRequest) {
             paymentBadge = { text: `💵 לגבות מזומן: ₪${(order.total_price || 0).toLocaleString()}`, type: 'cash', amountToCollect: order.total_price || 0 }
           }
 
+          const orderNote = extractOrderNotes(order.raw_message) || (order as any).notes || null
+
           const cleanOrderPhone = orderPhone.replace(/\D/g, '')
           let matchedCust = (allCusts || []).find(c => {
             const cClean = (c.phone_number || '').replace(/\D/g, '')
@@ -213,7 +217,8 @@ export async function GET(request: NextRequest) {
               is_completed: matchedCust.is_completed,
               created_at: matchedCust.created_at,
               assigned_courier_id: user.id,
-              payment_badge: paymentBadge
+              payment_badge: paymentBadge,
+              note: orderNote
             })
           } else {
             // Auto-provision into customers table for Twilio call-masking
@@ -234,7 +239,8 @@ export async function GET(request: NextRequest) {
               activeCustomerIds.add(newCust.id)
               customerList.push({
                 ...newCust,
-                payment_badge: paymentBadge
+                payment_badge: paymentBadge,
+                note: orderNote
               })
             }
           }

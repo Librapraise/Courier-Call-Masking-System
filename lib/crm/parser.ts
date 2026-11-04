@@ -27,6 +27,7 @@ export interface ParsedDeliveryOrder {
   actualItems: string        // Summary of actual warehouse deductions
   deductions: ParsedItemDeduction[] // Itemized deductions for inventory_transactions
   rawText: string
+  notes?: string
 }
 
 /**
@@ -193,6 +194,32 @@ export const PREPAID_REGEX = new RegExp(
   `)`,
   'i'
 )
+
+/**
+ * Extracts dispatcher or customer notes/instructions for the courier from a bon / raw order message.
+ * Handles patterns like:
+ * "הערה - לקוח מחזיר שקית למחסן ❗"
+ * "הערה: לא לדפוק בדלת"
+ * "הערות - לשים ליד הדלת"
+ * "הערה לשליח: להתקשר כשמגיע לרחוב"
+ * "דגש לשליח - ..."
+ * "הנחיות - ..."
+ */
+export function extractOrderNotes(rawText?: string | null): string | null {
+  if (!rawText) return null
+  const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean)
+  const notesFound: string[] = []
+  for (const line of lines) {
+    const match = line.match(/^(?:הערה|הערות|הערה\s+לשליח|הערות\s+לשליח|דגש|דגשים|הנחיה|הנחיות|הוראות|שים\s*לב|שימו\s*לב)\s*[-:–—.]?\s*(.+)$/i)
+    if (match && match[1]) {
+      const noteContent = match[1].trim()
+      if (noteContent && !notesFound.includes(noteContent)) {
+        notesFound.push(noteContent)
+      }
+    }
+  }
+  return notesFound.length > 0 ? notesFound.join(' | ') : null
+}
 
 /**
  * Checks whether a single line is a payment announcement (e.g. "משלם בביט", "שולם בקריפטו", "בארנק", "בקוד משיכה").
@@ -450,8 +477,10 @@ export function parseDeliveryMessage(rawText: string): ParsedDeliveryOrder {
     for (let i = brandLineIndex + 1; i < rawLines.length; i++) {
       const line = rawLines[i]
       const hasPrice = extractPrice(line) > 0 || /(?:₪|ש"?ח|nis|ils)/i.test(line)
-      // Payment indicators and price lines are never warehouse deductions
-      if (!isPaymentLine(line) && !hasPrice) {
+      const isNote = /^(?:הערה|הערות|הערה\s+לשליח|הערות\s+לשליח|דגש|דגשים|הנחיה|הנחיות|הוראות|שים\s*לב|שימו\s*לב)\s*[-:–—.]?/i.test(line)
+      const isTier = /(?:לקוח\s*קבוע|לקוח\s*חדש|הזמנה\s*קבועה|קבוע|חדש|vip)/i.test(line)
+      // Payment indicators, price lines, customer tier, and delivery notes are never warehouse deductions
+      if (!isPaymentLine(line) && !hasPrice && !isNote && !isTier) {
         trailingDeductionLines.push(line)
       }
     }
@@ -579,15 +608,17 @@ export function parseDeliveryMessage(rawText: string): ParsedDeliveryOrder {
       const isPriceLine = extractPrice(line) > 0 || /(?:₪|ש"?ח|nis|ils)/i.test(line)
       const strippedPrice = isPriceLine ? stripPriceFromText(line) : line
       const isPurePriceLine = isPriceLine && (strippedPrice.length === 0 || !/[\u0590-\u05FFa-zA-Z0-9]/.test(strippedPrice))
+      const isNoteLine = /^(?:הערה|הערות|הערה\s+לשליח|הערות\s+לשליח|דגש|דגשים|הנחיה|הנחיות|הוראות|שים\s*לב|שימו\s*לב)\s*[-:–—.]?/i.test(line)
 
       const isNotMeta = !line.match(phoneRegex) &&
         !line.match(/@([A-Za-z0-9_]+)/) &&
         !isPurePriceLine &&
-        !line.match(/לקוח קבוע|לקוח חדש/) &&
+        !line.match(/לקוח קבוע|לקוח חדש|הזמנה קבועה/) &&
         !isPayLine &&
         !isBrandLine &&
         !isVerificationLine &&
         !isPureSymbolOrEmoji &&
+        !isNoteLine &&
         line !== customerName
 
       if (isNotMeta) {
@@ -677,7 +708,8 @@ export function parseDeliveryMessage(rawText: string): ParsedDeliveryOrder {
     menuItems: menuItemsSummary,
     actualItems: actualItemsSummary,
     deductions,
-    rawText
+    rawText,
+    notes: extractOrderNotes(cleanRaw) || undefined
   }
 }
 

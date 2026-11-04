@@ -7,7 +7,7 @@ import { sendTelegramMessage } from '@/lib/crm/telegram-bot'
 import { formatPhoneForStorage } from '@/lib/utils/phone'
 import { isStaffUser } from '@/lib/auth/roles'
 import { getIsraelDateString, getIsraelMidnightIso } from '@/lib/crm/date-utils'
-import { parseDeliveryMessage, getOrderPaymentInfo } from '@/lib/crm/parser'
+import { parseDeliveryMessage, getOrderPaymentInfo, extractOrderNotes } from '@/lib/crm/parser'
 import { matchBrand } from '@/lib/crm/fuzzy-matcher'
 import { getCached, setCached, invalidateDashboardCache } from '@/lib/crm/cache'
 import { getLocalProductCosts, saveLocalProductCost, saveLocalProductCostsBatch } from '@/lib/crm/product-costs'
@@ -901,7 +901,10 @@ export async function POST(req: Request) {
 ━━━━━━━━━━━━━━━━━━━━━
 📍 *כתובת:* ${updatedOrder.address}
 🏙️ *עיר:* ${updatedOrder.city || 'מרכז'}
-💵 *סכום לגבייה:* ${priceDisplay}${prepaidWarning}`
+💵 *סכום לגבייה:* ${priceDisplay}${prepaidWarning}${(() => {
+              const n = extractOrderNotes(updatedOrder.raw_message) || (updatedOrder as any).notes
+              return n ? `\n⚠️ *הערה לשליח:* *${n}*` : ''
+            })()}`
 
             await sendTelegramMessage(botToken, {
               chat_id: assignedCourier.telegram_id,
@@ -1969,7 +1972,10 @@ export async function POST(req: Request) {
 ━━━━━━━━━━━━━━━━━━━━━
 📍 *כתובת:* ${updatedOrder.address}
 🏙️ *עיר:* ${updatedOrder.city || 'מרכז'}
-💵 *סכום לגבייה:* ${priceDisplay}${prepaidWarning}`
+💵 *סכום לגבייה:* ${priceDisplay}${prepaidWarning}${(() => {
+              const n = extractOrderNotes(updatedOrder.raw_message) || (updatedOrder as any).notes
+              return n ? `\n⚠️ *הערה לשליח:* *${n}*` : ''
+            })()}`
               })
             }
           } else if (courierObj?.telegram_id) {

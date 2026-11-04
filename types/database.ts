@@ -20,6 +20,7 @@ export interface Customer {
 }
 
 export interface CustomerPublic {
+  note?: string | null
   id: string
   name: string
   is_active: boolean

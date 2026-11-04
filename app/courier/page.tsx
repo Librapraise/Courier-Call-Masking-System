@@ -255,6 +255,12 @@ export default function CourierPage() {
                           </span>
                         </div>
                       )}
+                      {customer.note && (
+                        <div className="mt-1.5 flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold shadow-xs">
+                          <span className="text-sm">⚠️</span>
+                          <span>הערה: {customer.note}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 sm:px-6 py-4 text-right text-sm">
                       <div className="flex flex-row justify-end items-center gap-2">
