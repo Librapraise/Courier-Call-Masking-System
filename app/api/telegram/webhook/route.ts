@@ -253,16 +253,21 @@ export async function POST(req: NextRequest) {
 
       let netRegisterTotal = 0
       if (latestCloseout) {
-        const netToSafe = Number(latestCloseout.net_to_safe) || 0
-        const providerBal = Number(latestCloseout.credit_provider_balance) || Number(latestCloseout.total_bit_credit) || 0
-        const atmCash = Number(latestCloseout.total_atm_code_cash) || 0
-        netRegisterTotal = netToSafe + providerBal + atmCash
-
-        if (netRegisterTotal === 0 && latestCloseout.notes) {
-          const match = latestCloseout.notes.match(/רווח:\s*₪?([\d,]+)/)
+        // Priority 1: Read recorded overall net register profit directly from closeout notes
+        // (which includes courier cash, ATM code cash, and any additional reconciliations, e.g. "רווח: ₪21,700")
+        if (latestCloseout.notes) {
+          const match = latestCloseout.notes.match(/(?:נטו\s*קופה|רווח):\s*₪?([\d,]+)/i)
           if (match) {
             netRegisterTotal = parseFloat(match[1].replace(/,/g, '')) || 0
           }
+        }
+
+        // Priority 2: Calculate from closeout columns
+        if (netRegisterTotal === 0) {
+          const netToSafe = Number(latestCloseout.net_to_safe) || 0
+          const providerBal = Number(latestCloseout.credit_provider_balance) || Number(latestCloseout.total_bit_credit) || 0
+          const atmCash = Number(latestCloseout.total_atm_code_cash) || 0
+          netRegisterTotal = netToSafe + providerBal + atmCash
         }
       }
 
