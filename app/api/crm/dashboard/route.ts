@@ -888,12 +888,17 @@ export async function POST(req: Request) {
         if (assignedCourier?.telegram_id) {
           try {
             const payInfo = getOrderPaymentInfo(updatedOrder)
-            const payIcon = payInfo.paymentMethod === 'ATM_CODE' ? '🏧' : payInfo.paymentMethod === 'CRYPTO' ? '🪙' : payInfo.paymentMethod === 'BIT' ? '📱' : '💳'
-            const priceDisplay = payInfo.isPrepaid
+            const isSplit = payInfo.paymentMethod === 'SPLIT'
+            const payIcon = isSplit ? '⚡' : payInfo.paymentMethod === 'ATM_CODE' ? '🏧' : payInfo.paymentMethod === 'CRYPTO' ? '🪙' : payInfo.paymentMethod === 'BIT' ? '📱' : '💳'
+            const priceDisplay = isSplit
+              ? `*₪${payInfo.cashToCollect.toLocaleString()} במזומן בלבד!*`
+              : payInfo.isPrepaid
               ? `0₪ מזומן (${payInfo.labelHe} ${payIcon})`
               : `₪${Number(updatedOrder.total_price || 0).toLocaleString()} מזומן`
 
-            const prepaidWarning = payInfo.isPrepaid
+            const prepaidWarning = isSplit
+              ? `\n⚡ *תשלום מפוצל:* יש לגבות מהלקוח *₪${payInfo.cashToCollect.toLocaleString()} במזומן בלבד!* (₪${(payInfo.bitAmount || 0).toLocaleString()} שולם מראש בביט)`
+              : payInfo.isPrepaid
               ? `\n${payIcon} *סטטוס תשלום:* ${payInfo.labelHe} — *אין לגבות מזומן מהלקוח!*`
               : ''
 
@@ -1955,11 +1960,16 @@ export async function POST(req: Request) {
             }
 
             const payInfo = getOrderPaymentInfo(updatedOrder)
-            const payIcon = payInfo.paymentMethod === 'CRYPTO' ? '🪙' : payInfo.paymentMethod === 'BIT' ? '📱' : '💳'
-            const priceDisplay = payInfo.isPrepaid
+            const isSplit = payInfo.paymentMethod === 'SPLIT'
+            const payIcon = isSplit ? '⚡' : payInfo.paymentMethod === 'ATM_CODE' ? '🏧' : payInfo.paymentMethod === 'CRYPTO' ? '🪙' : payInfo.paymentMethod === 'BIT' ? '📱' : '💳'
+            const priceDisplay = isSplit
+              ? `*₪${payInfo.cashToCollect.toLocaleString()} במזומן בלבד!*`
+              : payInfo.isPrepaid
               ? `0₪ מזומן (${payInfo.labelHe} ${payIcon})`
               : `₪${Number(updatedOrder.total_price || 0).toLocaleString()} מזומן`
-            const prepaidWarning = payInfo.isPrepaid
+            const prepaidWarning = isSplit
+              ? `\n⚡ *תשלום מפוצל:* יש לגבות מהלקוח *₪${payInfo.cashToCollect.toLocaleString()} במזומן בלבד!* (₪${(payInfo.bitAmount || 0).toLocaleString()} שולם מראש בביט)`
+              : payInfo.isPrepaid
               ? `\n${payIcon} *סטטוס תשלום:* ${payInfo.labelHe} — *אין לגבות מזומן מהלקוח!*`
               : ''
 
@@ -1987,11 +1997,16 @@ export async function POST(req: Request) {
               const oldPriceNum = Number(currentOrder.total_price || 0)
               const newPriceNum = Number(updatedOrder.total_price || 0)
               const payInfo = getOrderPaymentInfo(updatedOrder)
-              const payIcon = payInfo.paymentMethod === 'ATM_CODE' ? '🏧' : payInfo.paymentMethod === 'CRYPTO' ? '🪙' : payInfo.paymentMethod === 'BIT' ? '📱' : '💳'
-              const priceDisplay = payInfo.isPrepaid
+              const isSplit = payInfo.paymentMethod === 'SPLIT'
+              const payIcon = isSplit ? '⚡' : payInfo.paymentMethod === 'ATM_CODE' ? '🏧' : payInfo.paymentMethod === 'CRYPTO' ? '🪙' : payInfo.paymentMethod === 'BIT' ? '📱' : '💳'
+              const priceDisplay = isSplit
+                ? `*₪${payInfo.cashToCollect.toLocaleString()} במזומן בלבד!*`
+                : payInfo.isPrepaid
                 ? `0₪ מזומן (${payInfo.labelHe} ${payIcon})`
                 : `₪${newPriceNum.toLocaleString()} מזומן`
-              const prepaidWarning = payInfo.isPrepaid
+              const prepaidWarning = isSplit
+                ? `\n⚡ *תשלום מפוצל:* יש לגבות מהלקוח *₪${payInfo.cashToCollect.toLocaleString()} במזומן בלבד!* (₪${(payInfo.bitAmount || 0).toLocaleString()} שולם מראש בביט)`
+                : payInfo.isPrepaid
                 ? `\n${payIcon} *הנחיה לשליח:* ${payInfo.labelHe} — *אין לגבות מזומן מהלקוח!*`
                 : ''
 

@@ -246,6 +246,8 @@ export default function CourierPage() {
                             className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${
                               customer.payment_badge.type === 'atm_code'
                                 ? 'bg-purple-100 text-purple-900 border border-purple-300'
+                                : customer.payment_badge.type === 'split'
+                                ? 'bg-emerald-100 text-emerald-900 border border-emerald-400 font-bold'
                                 : customer.payment_badge.type === 'cash'
                                 ? 'bg-amber-100 text-amber-900 border border-amber-300'
                                 : 'bg-blue-100 text-blue-900 border border-blue-300'

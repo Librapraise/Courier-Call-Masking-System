@@ -9,7 +9,7 @@ export interface ParsedItemDeduction {
   matchedProductCategory?: string
 }
 
-export type PaymentMethod = 'CASH' | 'BIT' | 'CRYPTO' | 'CREDIT' | 'PREPAID' | 'ATM_CODE'
+export type PaymentMethod = 'CASH' | 'BIT' | 'CRYPTO' | 'CREDIT' | 'PREPAID' | 'ATM_CODE' | 'SPLIT'
 
 export interface ParsedDeliveryOrder {
   customerName: string       // Delivery address used as customer identity (e.g. "מרקו לויז - הנשיאים 57 פתח תקווה")
@@ -18,16 +18,21 @@ export interface ParsedDeliveryOrder {
   telegramHandle?: string    // @username
   customerType: string       // "קבוע", "חדש", "VIP"
   totalPrice: number         // Total order value (₪)
-  paymentMethod: PaymentMethod // 'CASH' | 'BIT' | 'CRYPTO' | 'CREDIT' | 'PREPAID'
-  isPrepaid: boolean         // True if customer paid via Bit / Crypto / Credit / Prepaid
-  cashToCollect: number      // Physical cash courier must collect (0 if prepaid)
-  paymentLabel?: string      // Human-readable payment label (e.g. "שולם בקריפטו", "שולם בביט")
+  paymentMethod: PaymentMethod // 'CASH' | 'BIT' | 'CRYPTO' | 'CREDIT' | 'PREPAID' | 'ATM_CODE' | 'SPLIT'
+  isPrepaid: boolean         // True if customer paid via Bit / Crypto / Credit / Prepaid (false if courier collects cash)
+  cashToCollect: number      // Physical cash courier must collect (0 if 100% prepaid, e.g. 4600 in split)
+  paymentLabel?: string      // Human-readable payment label (e.g. "שולם בקריפטו", "שולם בביט", "פיצול: ₪2,200 ביט + ₪4,600 מזומן")
   brand: string              // Matched from the 37 brands
   menuItems: string          // Original menu description
   actualItems: string        // Summary of actual warehouse deductions
   deductions: ParsedItemDeduction[] // Itemized deductions for inventory_transactions
   rawText: string
   notes?: string
+  isSplit?: boolean
+  bitAmount?: number
+  cryptoAmount?: number
+  creditAmount?: number
+  atmCodeAmount?: number
 }
 
 /**
@@ -56,7 +61,7 @@ export function normalizePhoneNumber(raw: string): string | null {
   return digits.length >= 9 ? digits : null
 }
 
-function parsePriceNumber(rawVal: string): number {
+export function parsePriceNumber(rawVal: string): number {
   if (!rawVal) return 0
   let cleaned = rawVal.trim()
   // Check if formatted like 1.100 or 2.500 (1-3 digits, dot, exactly 3 digits) -> thousands separator
@@ -236,20 +241,165 @@ export function isPaymentLine(line: string): boolean {
     CRYPTO_REGEX.test(line) ||
     BIT_REGEX.test(line) ||
     CREDIT_REGEX.test(line) ||
-    PREPAID_REGEX.test(line)
+    PREPAID_REGEX.test(line) ||
+    /(?:^|[^\u0590-\u05FFa-z0-9])(?:ב?מזומן|מזומן|קאש)\s*[-:–—.]?\s*(?:₪|ש"?ח)?\s*\d+/i.test(line) ||
+    /\d+\s*(?:₪|ש"?ח)?\s*(?:ב?מזומן|מזומן|קאש)/i.test(line)
   )
+}
+
+export interface SplitPaymentResult {
+  isSplit: boolean
+  bitAmount?: number
+  cryptoAmount?: number
+  creditAmount?: number
+  atmCodeAmount?: number
+  cashAmount?: number
+  cashToCollect: number
+  paymentLabel: string
+}
+
+/**
+ * Extracts split payment details from text (e.g. paying partially in Bit and partially in Cash).
+ * Supports patterns like:
+ * - "הערה - משלם בביט 2200" + "הערה - מזומן - 4600₪"
+ * - "משלם בביט 2200" when total order price is 6800 (so remaining 4600 is cash)
+ * - "2200 בביט, 4600 מזומן"
+ */
+export function extractSplitPaymentDetails(text: string, totalPrice: number): SplitPaymentResult {
+  if (!text) {
+    return { isSplit: false, cashToCollect: totalPrice, paymentLabel: 'מזומן' }
+  }
+
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+  let bitAmount: number | undefined
+  let cryptoAmount: number | undefined
+  let creditAmount: number | undefined
+  let atmCodeAmount: number | undefined
+  let explicitCashAmount: number | undefined
+
+  // 1. Bit Amount extraction
+  // Pattern A: [verb] [ב]ביט [amount] (e.g. "משלם בביט 2200", "הערה - משלם בביט 2200", "ביט: 2,200₪")
+  const bitRegexA = new RegExp(
+    `(?:${HE_PAY_VERBS}\\s+)?(?:ב?ביט|ב-?bit|באפליקציית\\s+ביט)\\s*[:=\\-–—]?\\s*(?:₪|ש"?ח)?\\s*([0-9][0-9,.]*)`,
+    'i'
+  )
+  // Pattern B: [amount] [ב]ביט (e.g. "2200 בביט", "2,200₪ ביט")
+  const bitRegexB = new RegExp(
+    `([0-9][0-9,.]*)\\s*(?:₪|ש"?ח)?\\s*(?:ב?ביט|ב-?bit)`,
+    'i'
+  )
+
+  // 2. Cash Amount extraction
+  // Pattern A: [verb/keyword] [ב]מזומן [amount] (e.g. "הערה - מזומן - 4600₪", "מזומן 4600", "לגבות במזומן 4600")
+  const cashRegexA = new RegExp(
+    `(?:${HE_PAY_VERBS}\\s+|לגבות\\s+|סכום\\s+)?(?:ב?מזומן|מזומן|קאש|cash)\\s*[:=\\-–—]?\\s*(?:₪|ש"?ח)?\\s*([0-9][0-9,.]*)`,
+    'i'
+  )
+  // Pattern B: [amount] [ב]מזומן (e.g. "4600 מזומן", "4,600₪ במזומן")
+  const cashRegexB = new RegExp(
+    `([0-9][0-9,.]*)\\s*(?:₪|ש"?ח)?\\s*(?:ב?מזומן|מזומן|קאש|cash)`,
+    'i'
+  )
+
+  for (const line of lines) {
+    // Avoid warehouse product lines like "100 ביטים לונדון"
+    const isBitsProduct = /(?:ביטים|בביטים|\bbits\b)/i.test(line) && !new RegExp(HE_PAY_VERBS, 'i').test(line)
+
+    if (!isBitsProduct) {
+      const bMatchA = line.match(bitRegexA)
+      if (bMatchA && bMatchA[1]) {
+        const val = parsePriceNumber(bMatchA[1])
+        if (val > 0) bitAmount = val
+      } else {
+        const bMatchB = line.match(bitRegexB)
+        if (bMatchB && bMatchB[1]) {
+          const val = parsePriceNumber(bMatchB[1])
+          if (val > 0) bitAmount = val
+        }
+      }
+    }
+
+    const cMatchA = line.match(cashRegexA)
+    if (cMatchA && cMatchA[1]) {
+      const val = parsePriceNumber(cMatchA[1])
+      if (val > 0) explicitCashAmount = val
+    } else {
+      const cMatchB = line.match(cashRegexB)
+      if (cMatchB && cMatchB[1]) {
+        const val = parsePriceNumber(cMatchB[1])
+        if (val > 0) explicitCashAmount = val
+      }
+    }
+  }
+
+  // Determine if this is a split payment
+  let isSplit = false
+  let calculatedCash = totalPrice
+
+  if (bitAmount !== undefined && bitAmount > 0) {
+    if (explicitCashAmount !== undefined && explicitCashAmount > 0) {
+      isSplit = true
+      calculatedCash = explicitCashAmount
+    } else if (totalPrice > 0 && bitAmount < totalPrice) {
+      isSplit = true
+      calculatedCash = totalPrice - bitAmount
+    }
+  } else if (explicitCashAmount !== undefined && explicitCashAmount > 0 && totalPrice > 0 && explicitCashAmount < totalPrice) {
+    if (/(?:ב?ביט|bit)/i.test(text) && !/(?:100\s+ביטים)/i.test(text)) {
+      isSplit = true
+      bitAmount = totalPrice - explicitCashAmount
+      calculatedCash = explicitCashAmount
+    }
+  }
+
+  if (isSplit && bitAmount !== undefined) {
+    return {
+      isSplit: true,
+      bitAmount,
+      cashAmount: calculatedCash,
+      cashToCollect: calculatedCash,
+      paymentLabel: `פיצול: ₪${bitAmount.toLocaleString()} ביט + ₪${calculatedCash.toLocaleString()} מזומן`
+    }
+  }
+
+  return {
+    isSplit: false,
+    cashToCollect: totalPrice,
+    paymentLabel: 'מזומן'
+  }
 }
 
 /**
  * Extracts payment method and prepaid status from text.
- * Detects: קריפטו, ארנק, ביט, קוד משיכה, אשראי, שולם מראש, 0₪, לגבות 0, etc.
+ * Detects: קריפטו, ארנק, ביט, קוד משיכה, אשראי, שולם מראש, 0₪, לגבות 0, פיצול תשלום וכו'.
  */
 export function extractPaymentDetails(text: string, totalPrice: number): {
   paymentMethod: PaymentMethod
   isPrepaid: boolean
   cashToCollect: number
   paymentLabel: string
+  isSplit?: boolean
+  bitAmount?: number
+  cryptoAmount?: number
+  creditAmount?: number
+  atmCodeAmount?: number
 } {
+  // 1. Check for split payments first!
+  const split = extractSplitPaymentDetails(text, totalPrice)
+  if (split.isSplit) {
+    return {
+      paymentMethod: 'SPLIT',
+      isPrepaid: false,
+      cashToCollect: split.cashToCollect,
+      paymentLabel: split.paymentLabel,
+      isSplit: true,
+      bitAmount: split.bitAmount,
+      cryptoAmount: split.cryptoAmount,
+      creditAmount: split.creditAmount,
+      atmCodeAmount: split.atmCodeAmount
+    }
+  }
+
   const lower = (text || '').toLowerCase()
 
   const hasAtmCode = ATM_CODE_REGEX.test(lower)
@@ -334,13 +484,39 @@ export function getOrderPaymentInfo(order: {
   totalPrice: number
   labelHe: string
   badgeText: string
+  isSplit?: boolean
+  bitAmount?: number
+  cryptoAmount?: number
+  creditAmount?: number
+  atmCodeAmount?: number
 } {
-  // Check if order was falsely flagged as BIT because of the warehouse product "ביטים"
+  const totalPrice = Number(order.total_price || 0)
   const rawAndNotes = [
     order.raw_message || '',
     order.notes || ''
   ].join(' ')
 
+  // 1. Check for split payment
+  const split = extractSplitPaymentDetails(rawAndNotes, totalPrice)
+  if (order.payment_method === 'SPLIT' || split.isSplit) {
+    const bitVal = split.bitAmount || (order as any).bit_amount || 0
+    const cashVal = split.cashToCollect > 0 ? split.cashToCollect : (totalPrice - bitVal)
+    return {
+      isPrepaid: false,
+      paymentMethod: 'SPLIT',
+      cashToCollect: cashVal,
+      totalPrice,
+      labelHe: `פיצול: ₪${bitVal.toLocaleString()} ביט + ₪${cashVal.toLocaleString()} מזומן`,
+      badgeText: `⚡ פיצול (₪${cashVal.toLocaleString()} מזומן)`,
+      isSplit: true,
+      bitAmount: bitVal,
+      cryptoAmount: split.cryptoAmount,
+      creditAmount: split.creditAmount,
+      atmCodeAmount: split.atmCodeAmount
+    }
+  }
+
+  // Check if order was falsely flagged as BIT because of the warehouse product "ביטים"
   const isFalseBitProduct =
     order.payment_method === 'BIT' &&
     /(?:ביטים|בביטים|\bbits\b)/i.test([order.raw_message, order.menu_items].join(' ')) &&
@@ -385,7 +561,6 @@ export function getOrderPaymentInfo(order: {
     : 'CASH'
 
   const isPrepaid = hasPrepaid
-  const totalPrice = Number(order.total_price || 0)
   const cashToCollect = isPrepaid ? 0 : totalPrice
 
   const labelHe = hasAtmCode
@@ -709,7 +884,12 @@ export function parseDeliveryMessage(rawText: string): ParsedDeliveryOrder {
     actualItems: actualItemsSummary,
     deductions,
     rawText,
-    notes: extractOrderNotes(cleanRaw) || undefined
+    notes: extractOrderNotes(cleanRaw) || undefined,
+    isSplit: paymentDetails.isSplit,
+    bitAmount: paymentDetails.bitAmount,
+    cryptoAmount: paymentDetails.cryptoAmount,
+    creditAmount: paymentDetails.creditAmount,
+    atmCodeAmount: paymentDetails.atmCodeAmount
   }
 }
 

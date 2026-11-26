@@ -209,14 +209,16 @@ export async function executeDayCloseout(options: ExecuteDayCloseoutOptions): Pr
     entry.orders_count += 1
     const price = Number(o.total_price) || 0
     const payInfo = getOrderPaymentInfo(o)
+    const isSplit = payInfo.paymentMethod === 'SPLIT' || Boolean(payInfo.isSplit)
     const isAtmCode = payInfo.paymentMethod === 'ATM_CODE'
-    const isBitCredit = payInfo.isPrepaid && !isAtmCode
-    const physicalCash = payInfo.isPrepaid ? 0 : price
+    const isBitCredit = (payInfo.isPrepaid && !isAtmCode) || (isSplit && (payInfo.bitAmount || 0) > 0)
+    const physicalCash = payInfo.isPrepaid ? 0 : (isSplit ? payInfo.cashToCollect : price)
+    const bitCash = isSplit ? (payInfo.bitAmount || 0) : (isBitCredit ? price : 0)
 
     entry.gross_collected += price
     entry.cash_collected += physicalCash
-    if (isBitCredit) {
-      entry.bit_collected += price
+    if (bitCash > 0) {
+      entry.bit_collected += bitCash
     }
     if (isAtmCode) {
       entry.atm_code_collected = (entry.atm_code_collected || 0) + price

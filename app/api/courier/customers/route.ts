@@ -3,7 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase/server'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { formatPhoneForStorage } from '@/lib/utils/phone'
-import { extractOrderNotes } from '@/lib/crm/parser'
+import { extractOrderNotes, getOrderPaymentInfo } from '@/lib/crm/parser'
 
 export async function GET(request: NextRequest) {
   try {
@@ -173,17 +173,24 @@ export async function GET(request: NextRequest) {
           const orderAddress = order.address || cust?.address_name || 'Delivery Address'
           if (!orderPhone) continue
 
+          const payInfo = getOrderPaymentInfo(order)
           let paymentBadge: { text: string; type: string; amountToCollect: number } | undefined = undefined
-          if (order.payment_method === 'ATM_CODE') {
+          if (payInfo.paymentMethod === 'SPLIT') {
+            paymentBadge = {
+              text: `⚡ פיצול: לגבות ₪${payInfo.cashToCollect.toLocaleString()} מזומן (שולם בביט ₪${(payInfo.bitAmount || 0).toLocaleString()})`,
+              type: 'split',
+              amountToCollect: payInfo.cashToCollect
+            }
+          } else if (payInfo.paymentMethod === 'ATM_CODE') {
             paymentBadge = { text: '🏧 שולם בקוד משיכה — 0₪ לגבייה', type: 'atm_code', amountToCollect: 0 }
-          } else if (order.payment_method === 'BIT') {
+          } else if (payInfo.paymentMethod === 'BIT') {
             paymentBadge = { text: '📱 שולם בביט — 0₪ לגבייה', type: 'bit', amountToCollect: 0 }
-          } else if (order.payment_method === 'CRYPTO') {
+          } else if (payInfo.paymentMethod === 'CRYPTO') {
             paymentBadge = { text: '🪙 שולם בקריפטו — 0₪ לגבייה', type: 'crypto', amountToCollect: 0 }
-          } else if (order.payment_method === 'CREDIT' || order.is_prepaid) {
+          } else if (payInfo.isPrepaid) {
             paymentBadge = { text: '💳 שולם מראש — 0₪ לגבייה', type: 'prepaid', amountToCollect: 0 }
-          } else if (order.total_price !== undefined && order.total_price !== null) {
-            paymentBadge = { text: `💵 לגבות מזומן: ₪${(order.total_price || 0).toLocaleString()}`, type: 'cash', amountToCollect: order.total_price || 0 }
+          } else if (payInfo.cashToCollect !== undefined && payInfo.cashToCollect !== null) {
+            paymentBadge = { text: `💵 לגבות מזומן: ₪${payInfo.cashToCollect.toLocaleString()}`, type: 'cash', amountToCollect: payInfo.cashToCollect }
           }
 
           const orderNote = extractOrderNotes(order.raw_message) || (order as any).notes || null

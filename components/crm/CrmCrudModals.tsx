@@ -13,7 +13,7 @@ import {
   XIcon
 } from '@/components/crm/CrmIcons'
 import { Product, Brand, Courier, Order } from '@/components/crm/CrmRouteViews'
-import { parseSingleOrderMessage, ParsedDeliveryOrder, getOrderPaymentInfo } from '@/lib/crm/parser'
+import { parseSingleOrderMessage, ParsedDeliveryOrder, getOrderPaymentInfo, PaymentMethod } from '@/lib/crm/parser'
 import { BatchDepletionReport } from '@/lib/crm/depletion-parser'
 
 // ========================================================
@@ -1054,7 +1054,7 @@ export function OrderDraftModal({
   const [manualPrice, setManualPrice] = useState('')
   const [manualMenuItems, setManualMenuItems] = useState('')
   const [manualActualItems, setManualActualItems] = useState('')
-  const [manualPaymentMethod, setManualPaymentMethod] = useState<'CASH' | 'BIT' | 'CRYPTO' | 'CREDIT' | 'PREPAID' | 'ATM_CODE'>('CASH')
+  const [manualPaymentMethod, setManualPaymentMethod] = useState<PaymentMethod>('CASH')
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -1428,6 +1428,7 @@ export function OrderDraftModal({
                   className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-[#4352E8]/40 cursor-pointer"
                 >
                   <option value="CASH">{isRtl ? '💵 מזומן — גבייה מלאה ע״י שליח' : '💵 Cash — Full collect by courier'}</option>
+                  <option value="SPLIT">{isRtl ? '⚡ פיצול — תשלום משולב (ביט + מזומן)' : '⚡ Split — Combined (Bit + Cash)'}</option>
                   <option value="ATM_CODE">{isRtl ? '🏧 קוד משיכה — נמשך ע״י מחסנאי (0₪ לגבייה משליח)' : '🏧 ATM Code — Warehouseman withdraws (₪0 collect by courier)'}</option>
                   <option value="BIT">{isRtl ? '📱 ביט — שולם מראש (0₪ לגבייה משליח)' : '📱 Bit — Prepaid (₪0 to collect)'}</option>
                   <option value="CRYPTO">{isRtl ? '🪙 קריפטו — שולם מראש (0₪ לגבייה משליח)' : '🪙 Crypto — Prepaid (₪0 to collect)'}</option>

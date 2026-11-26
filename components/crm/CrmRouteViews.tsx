@@ -986,7 +986,17 @@ export function OrdersRouteView({
                           return (
                             <div className="flex flex-col gap-0.5">
                               <span>₪{Number(order.total_price || 0).toLocaleString()}</span>
-                              {payInfo.isPrepaid ? (
+                              {payInfo.paymentMethod === 'SPLIT' ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-bold border w-fit bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700">
+                                  <span>⚡</span>
+                                  <span>
+                                    {isRtl
+                                      ? `לגבות: ₪${payInfo.cashToCollect.toLocaleString()} | ביט: ₪${(payInfo.bitAmount || 0).toLocaleString()}`
+                                      : `Collect: ₪${payInfo.cashToCollect.toLocaleString()} | Bit: ₪${(payInfo.bitAmount || 0).toLocaleString()}`
+                                    }
+                                  </span>
+                                </span>
+                              ) : payInfo.isPrepaid ? (
                                 <span className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-bold border w-fit ${
                                   payInfo.paymentMethod === 'CRYPTO'
                                     ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200/60 dark:border-purple-800/60'
