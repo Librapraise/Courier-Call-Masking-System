@@ -55,6 +55,7 @@ import {
   InventoryTransactionRecord
 } from '@/components/crm/CrmRouteViews'
 import { CrmSettingsView } from '@/components/crm/CrmSettingsView'
+import { WhatsAppChatView } from '@/components/crm/WhatsAppChatView'
 import ThemeToggle from '@/components/ThemeToggle'
 import {
   ProductModal,
@@ -212,7 +213,7 @@ export default function GhostCrmDashboard() {
   })
 
   // Primary Navigation State
-  const [activeNav, setActiveNav] = useState<'dashboard' | 'orders' | 'inventory' | 'settlements' | 'customers' | 'telegram' | 'settings'>('dashboard')
+  const [activeNav, setActiveNav] = useState<'dashboard' | 'orders' | 'inventory' | 'settlements' | 'customers' | 'whatsapp' | 'telegram' | 'settings'>('dashboard')
   const [settingsTab, setSettingsTab] = useState<'profile' | 'brands' | 'bot' | 'team' | 'data'>('profile')
   const [showProfileDropdown, setShowProfileDropdown] = useState(false)
   const [activeTab, setActiveTab] = useState<'orders' | 'inventory' | 'settlements'>('orders')
@@ -311,7 +312,7 @@ export default function GhostCrmDashboard() {
       const tabParam = urlParams.get('tab')
       const subTabParam = urlParams.get('sub')
 
-      const validTabs = ['dashboard', 'orders', 'inventory', 'settlements', 'customers', 'telegram', 'settings']
+      const validTabs = ['dashboard', 'orders', 'inventory', 'settlements', 'customers', 'whatsapp', 'telegram', 'settings']
       const validSettingsTabs = ['profile', 'brands', 'bot', 'team', 'data']
 
       let targetNav: any = null
@@ -484,7 +485,7 @@ export default function GhostCrmDashboard() {
         const urlParams = new URLSearchParams(window.location.search)
         const tabParam = urlParams.get('tab')
         const subTabParam = urlParams.get('sub')
-        const validTabs = ['dashboard', 'orders', 'inventory', 'settlements', 'customers', 'telegram', 'settings']
+        const validTabs = ['dashboard', 'orders', 'inventory', 'settlements', 'customers', 'whatsapp', 'telegram', 'settings']
         const validSettingsTabs = ['profile', 'brands', 'bot', 'team', 'data']
 
         if (tabParam && validTabs.includes(tabParam)) {
@@ -2655,6 +2656,21 @@ export default function GhostCrmDashboard() {
 
             <button
               onClick={() => {
+                setActiveNav('whatsapp')
+                setIsMobileSidebarOpen(false)
+              }}
+              className={`w-full text-left px-3.5 py-2.5 rounded-xl font-semibold text-xs flex items-center gap-3 transition cursor-pointer ${
+                activeNav === 'whatsapp'
+                  ? 'bg-[#1E2235] text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/60'
+              }`}
+            >
+              <span className="w-4 h-4 flex items-center justify-center text-sm">💬</span>
+              <span>{lang === 'he' ? 'צ׳אט WhatsApp' : 'WhatsApp Chat'}</span>
+            </button>
+
+            <button
+              onClick={() => {
                 setActiveNav('telegram')
                 setIsMobileSidebarOpen(false)
               }}
@@ -3087,6 +3103,8 @@ export default function GhostCrmDashboard() {
                   ? `${t.navSettlements} • Daily Courier Cash Reconciliation`
                   : activeNav === 'customers'
                   ? `${t.navCustomers} • Deduplicated Client Registry`
+                  : activeNav === 'whatsapp'
+                  ? (lang === 'he' ? 'צ׳אט WhatsApp ישיר • תמיכה ושירות לקוחות' : 'WhatsApp Chat • Direct Twilio Inbox')
                   : activeNav === 'settings'
                   ? (lang === 'he' ? 'הגדרות מערכת ופרופיל אישי' : 'Settings & Profile Management')
                   : `${t.navTelegramBot} • Live Ingestion Webhook Engine`}
@@ -3102,6 +3120,8 @@ export default function GhostCrmDashboard() {
                   ? 'Reconcile collected cash from deliveries at the end of every courier shift with audit logs.'
                   : activeNav === 'customers'
                   ? 'Clients uniquely deduplicated by Israeli phone number (05X-XXXXXXX) with delivery address aliases.'
+                  : activeNav === 'whatsapp'
+                  ? (lang === 'he' ? 'צ׳אט דו-כיווני ישיר עם לקוחות בוואטסאפ דרך Twilio ללא צורך ב-Chatwoot.' : 'Built-in 2-way WhatsApp customer chat powered directly by Twilio.')
                   : activeNav === 'settings'
                   ? (lang === 'he' ? 'ניהול פרופיל מנהל, שיוך מזהה טלגרם, ספקי מותגים, קונפיגורציית בוט והרשאות צוות.' : 'Manage dispatcher profile, Telegram whitelist binding, 37+ brand personas, and bot configuration.')
                   : 'Multi-brand forward ingestion webhook status, admin whitelist verification, and live order parsing engine.'}
@@ -3292,6 +3312,10 @@ export default function GhostCrmDashboard() {
             copiedId={copiedId}
             setCopiedId={setCopiedId}
           />
+        )}
+
+        {activeNav === 'whatsapp' && (
+          <WhatsAppChatView isRtl={isRtl} />
         )}
 
         {activeNav === 'telegram' && (
