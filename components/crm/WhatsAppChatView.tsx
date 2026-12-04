@@ -37,7 +37,7 @@ interface CustomerOption {
 
 export function WhatsAppChatView({ isRtl }: { isRtl: boolean }) {
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [messagesByPhone, setMessagesByPhone] = useState<Record<string, ChatMessage[]>>({})
   const [customers, setCustomers] = useState<CustomerOption[]>([])
   const [selectedPhone, setSelectedPhone] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -51,59 +51,65 @@ export function WhatsAppChatView({ isRtl }: { isRtl: boolean }) {
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
 
+  const toPhoneKey = (raw: string | null | undefined) => {
+    const digits = (raw || '').replace(/\D/g, '')
+    return digits.length >= 9 ? digits.slice(-9) : digits
+  }
+
+  const selectedKey = toPhoneKey(selectedPhone)
+  const messages = selectedKey ? (messagesByPhone[selectedKey] || []) : []
+
   const webhookUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}/api/whatsapp/incoming`
       : 'https://www.couriercall.site/api/whatsapp/incoming'
 
-  const fetchMessages = useCallback(async (phone: string | null, silent = false) => {
+  const fetchMessages = useCallback(async (silent = false) => {
     if (!silent) setLoading(true)
     try {
-      const url = phone
-        ? `/api/whatsapp/messages?phone=${encodeURIComponent(phone)}`
-        : '/api/whatsapp/messages'
-      const res = await fetch(url)
+      const res = await fetch('/api/whatsapp/messages')
       const data = await res.json()
       if (!res.ok) {
         if (!silent) setErrorMsg(data.error || 'Failed to load messages')
         return
       }
       setConversations(data.conversations || [])
+      if (data.messagesByPhone) {
+        setMessagesByPhone(data.messagesByPhone)
+      }
       setCustomers(data.customers || [])
-      if (phone) {
-        setMessages(data.messages || [])
-      } else if (data.conversations && data.conversations.length > 0 && !selectedPhone) {
-        const firstPhone = data.conversations[0].phone_number
-        setSelectedPhone(firstPhone)
+      if (data.conversations && data.conversations.length > 0) {
+        setSelectedPhone(prev => prev || data.conversations[0].phone_number)
       }
     } catch (e: any) {
       if (!silent) setErrorMsg(e.message || 'Network error')
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [selectedPhone])
+  }, [])
 
   useEffect(() => {
-    fetchMessages(selectedPhone)
-  }, [selectedPhone, fetchMessages])
+    fetchMessages(false)
+  }, [fetchMessages])
 
   // Auto-poll every 5s for live incoming WhatsApp replies
   useEffect(() => {
     const interval = setInterval(() => {
-      fetchMessages(selectedPhone, true)
+      fetchMessages(true)
     }, 5000)
     return () => clearInterval(interval)
-  }, [selectedPhone, fetchMessages])
+  }, [fetchMessages])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length])
+  }, [selectedKey, messages.length])
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
     if (!selectedPhone || !draftText.trim() || sending) return
 
     const textToSend = draftText.trim()
+    const key = toPhoneKey(selectedPhone)
     setSending(true)
     setErrorMsg(null)
     try {
@@ -118,10 +124,13 @@ export function WhatsAppChatView({ isRtl }: { isRtl: boolean }) {
         return
       }
       setDraftText('')
-      if (data.message) {
-        setMessages(prev => [...prev, data.message])
+      if (data.message && key) {
+        setMessagesByPhone(prev => ({
+          ...prev,
+          [key]: [...(prev[key] || []), data.message]
+        }))
       }
-      fetchMessages(selectedPhone, true)
+      fetchMessages(true)
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to send message')
     } finally {
@@ -133,7 +142,6 @@ export function WhatsAppChatView({ isRtl }: { isRtl: boolean }) {
     const cleaned = phone.trim()
     if (!cleaned) return
     setSelectedPhone(cleaned)
-    setMessages([])
     setShowNewChat(false)
     setNewPhoneInput('')
   }
@@ -354,7 +362,7 @@ export function WhatsAppChatView({ isRtl }: { isRtl: boolean }) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => fetchMessages(selectedPhone, false)}
+                  onClick={() => fetchMessages(false)}
                   className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
                 >
                   {isRtl ? 'רענן' : 'Refresh'}

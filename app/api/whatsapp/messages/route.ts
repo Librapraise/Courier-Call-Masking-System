@@ -136,27 +136,39 @@ export async function GET(request: NextRequest) {
       (a, b) => new Date(b.last_message_at).getTime() - new Date(a.last_message_at).getTime()
     )
 
+    // Group all messages by phone_key so the client can switch conversations instantly (0ms)
+    const messagesByPhone: Record<string, any[]> = {}
+    for (const r of rows) {
+      const key = phoneKey(r.phone_number)
+      if (!key) continue
+      if (!messagesByPhone[key]) messagesByPhone[key] = []
+      messagesByPhone[key].push({
+        id: r.id,
+        phone_number: r.phone_number,
+        profile_name: r.profile_name === '__OUTBOUND__' ? null : r.profile_name,
+        message_body: r.message_body,
+        direction: (r.direction === 'outbound' || r.profile_name === '__OUTBOUND__') ? 'outbound' : 'incoming',
+        status: r.status || 'received',
+        sent_by: r.sent_by || null,
+        created_at: r.created_at
+      })
+    }
+    for (const key of Object.keys(messagesByPhone)) {
+      messagesByPhone[key].sort(
+        (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      )
+    }
+
     let messages: any[] = []
     if (selectedPhoneParam) {
       const targetKey = phoneKey(selectedPhoneParam)
-      messages = rows
-        .filter(r => phoneKey(r.phone_number) === targetKey)
-        .map(r => ({
-          id: r.id,
-          phone_number: r.phone_number,
-          profile_name: r.profile_name === '__OUTBOUND__' ? null : r.profile_name,
-          message_body: r.message_body,
-          direction: (r.direction === 'outbound' || r.profile_name === '__OUTBOUND__') ? 'outbound' : 'incoming',
-          status: r.status || 'received',
-          sent_by: r.sent_by || null,
-          created_at: r.created_at
-        }))
-        .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+      messages = messagesByPhone[targetKey] || []
     }
 
     return NextResponse.json({
       conversations,
       messages,
+      messagesByPhone,
       customers: (crmCustRes.data || []).slice(0, 200).map(c => ({
         id: c.id,
         name: c.address_name,
